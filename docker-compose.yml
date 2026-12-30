@@ -5,8 +5,7 @@
 # 首次打开是设置管理员账号，务必部署后立刻用域名打开设置好。
 services:
   my-world:
-    build: .
-    image: smart-device-panel:latest
+    image: ghcr.io/mrhleo/smart-device-panel:latest  # 预构建镜像，直接拉取不用编译
     container_name: my-world-beszel
     restart: unless-stopped
     ports:
