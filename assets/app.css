@@ -111,8 +111,12 @@ html[data-mode="light"] .mode-btn .icon-moon{display:block}
 /* 位置分布 */
 .loc-box{fill:color-mix(in srgb,var(--text) 4.5%,transparent);stroke:var(--border-hi);stroke-width:1.4}
 .loc-name{fill:var(--faint);font-size:11.5px;font-weight:650;letter-spacing:2px}
+.loc-subbox{fill:color-mix(in srgb,var(--accent) 7%,transparent);stroke:var(--border);stroke-width:1}
+.loc-room{fill:var(--muted);font-size:10.5px;font-weight:650;letter-spacing:1px}
+.loc-room-count{text-anchor:end;font-size:9.5px}
 .loc-dev{fill:var(--text);font-size:11.5px;font-weight:650}
 .loc-dev.is-off{fill:var(--faint)}
+.loc-dev-stack{text-anchor:middle}
 .loc-sub{text-anchor:start;font-size:10px}
 .loc-count{text-anchor:end;font-size:10px}
 .dot-on{fill:var(--ok)}
@@ -168,17 +172,40 @@ html[data-mode="light"] .mode-btn .icon-moon{display:block}
 .sort-label option{color:#16203f}
 
 /* 筛选行：左分组、右大洲（靠右对齐），窄屏自然换行 */
-.filter-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px 22px;flex-wrap:wrap;margin-top:14px}
-.groups{display:flex;gap:8px;flex-wrap:wrap;flex:1 1 auto;min-width:0}
-.locations{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto;flex:0 1 auto;min-width:0}
+.cat-bar{display:flex;flex-direction:column;gap:9px;margin-top:14px}
+.cat-dims,.cat-row,.cat-selected{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0}
+.cat-row{border-left:2px solid color-mix(in srgb,var(--accent) 45%,transparent);margin-left:6px}
+.cat-dim{font-weight:650}
+.cat-dim.has-sel{border-color:color-mix(in srgb,var(--accent) 65%,transparent)}
+.cat-opt{font-size:13px;padding:5px 12px}
+.cat-opt.is-ancestor{color:var(--text);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+.cat-sel-label{font-size:12.5px;color:var(--muted)}
+.cat-sel-chip{color:var(--text);border-color:color-mix(in srgb,var(--accent) 65%,transparent);background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 30%,transparent),color-mix(in srgb,var(--accent3) 24%,transparent))}
+.cat-x{font-size:15px;line-height:1;opacity:.8}
+.cat-clear-all{font-size:12.5px}
+.panel-head-actions{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.panel-set-btn{border:1px solid var(--border);background:var(--chip);color:var(--muted);width:24px;height:24px;border-radius:8px;cursor:pointer;font-size:13px;line-height:1;display:inline-grid;place-items:center;flex:none}
+.panel-set-btn:hover{color:var(--text)}
+.panel-settings{width:min(520px,calc(100vw - 32px))}
+.panel-settings-body{display:flex;flex-direction:column;gap:10px;padding:14px 22px 22px}
+.panel-settings-body h3{margin:6px 0 0;font-size:13.5px;color:var(--muted);letter-spacing:.04em}
+.panel-source-list{display:flex;flex-direction:column;gap:7px}
+.panel-source-item{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border);background:var(--chip);border-radius:13px;padding:10px 13px;cursor:pointer}
+.panel-source-item.is-on{border-color:color-mix(in srgb,var(--accent) 65%,transparent);background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 22%,transparent),color-mix(in srgb,var(--accent3) 16%,transparent))}
+.panel-source-item small{display:block;color:var(--muted);margin-top:2px}
+.panel-source-item input{margin-top:3px;accent-color:var(--accent)}
+.panel-include-list{display:flex;gap:8px;flex-wrap:wrap}
+.panel-include-item{display:inline-flex;gap:7px;align-items:center;border:1px solid var(--border);background:var(--chip);border-radius:999px;padding:6px 13px;cursor:pointer;font-size:13.5px;color:var(--muted)}
+.panel-include-item.is-on{color:var(--text);border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
+.panel-include-item input{accent-color:var(--accent)}
+.panel-settings-note{margin:0;font-size:12.5px}
+.panel-title-label{display:flex;flex-direction:column;gap:6px;font-size:13.5px;color:var(--muted)}
+.panel-title-label input{background:var(--chip);border:1px solid var(--border);border-radius:12px;padding:9px 12px;color:var(--text);font:inherit}
+.panel-settings-actions{display:flex;justify-content:space-between;gap:10px;margin-top:6px}
+.panel-save{width:auto;padding:9px 26px}
 .chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border);background:var(--glass);border-radius:999px;padding:6px 15px;cursor:pointer;font-size:13.5px;color:var(--muted);box-shadow:0 8px 22px rgba(1,4,20,.35),inset 0 1px 0 rgba(255,255,255,.16);transition:transform .18s ease,box-shadow .18s ease}
-.location-chip{padding:6px 12px 6px 13px}
-.geo-mark{position:relative;width:13px;height:13px;flex:none;border:1.5px solid currentColor;border-radius:50%;opacity:.75}
-.geo-mark::before{content:"";position:absolute;inset:0 3.5px;border-left:1px solid currentColor;border-right:1px solid currentColor;border-radius:50%}
-.geo-mark::after{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid currentColor}
 .chip-count{font-size:11.5px;font-variant-numeric:tabular-nums;line-height:1.5;padding:0 7px;border-radius:999px;background:var(--chip);border:1px solid var(--border);color:var(--faint)}
 .chip.is-on .chip-count{color:var(--text);border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 22%,transparent)}
-.chip.is-on .geo-mark{opacity:1;color:var(--accent)}
 .chip:hover{transform:translateY(-2px)}
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.chip{-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}}
 .chip.is-on{color:var(--text);font-weight:650;border-color:color-mix(in srgb,var(--accent) 65%,transparent);background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 30%,transparent),color-mix(in srgb,var(--accent3) 24%,transparent))}
@@ -256,9 +283,8 @@ html[data-mode="light"] .mode-btn .icon-moon{display:block}
   .grid{grid-template-columns:1fr}
   .row4{grid-template-columns:1fr}
   .panel{height:388px;padding:14px 16px}
-  .filter-row{gap:9px}
-  .groups,.locations{flex:1 1 100%}
-  .locations{justify-content:flex-end}
+  .cat-bar{gap:8px}
+  .cat-row{margin-left:2px}
   .toolbar{padding:10px}
   .search-box{flex-basis:100%}
   .seg{flex:1}.seg-btn{flex:1;padding:7px 6px}

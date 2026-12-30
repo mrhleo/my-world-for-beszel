@@ -21,14 +21,15 @@ let DEMO = params.get("demo") === "1" || !BESZEL_URL || !localStorage.getItem(SH
 const state = {
   config: { ...DEFAULTS }, me: null, nodes: null, error: null,
   search: "", status: "all", sort: localStorage.getItem(SHORT + ":sort") || "default",
-  group: null, location: null,
+  catSel: {}, catOpen: null, /* 多级分类：维度名 -> 选中路径；catOpen 为当前展开的维度 */
   detailId: null, detailHours: 6, connected: false,
 };
 const $ = (id) => document.getElementById(id);
 const els = {};
 ["siteName","siteSub","connBadge","connText","demoBanner","notice","errorBar","errorText","retryBtn","loginBtn",
- "panels","topoTag","topoStage","topoFoot","locTag","locStage","locFoot",
- "trafficTag","trafficStage","trafficFoot","statusTag","statusStage","statusFoot","modeBtn","search","sort","filterRow","groups","locations","resultMeta","grid","empty","emptyTitle","emptyText","footerText",
+ "panels","topoTag","topoStage","topoFoot","locPanel","locTitle","locTag","locStage","locFoot",
+ "trafficTag","trafficStage","trafficFoot","statusTag","statusStage","statusFoot","modeBtn","search","sort","catBar","catDims","catOptions","catSelected","resultMeta","grid","empty","emptyTitle","emptyText","footerText",
+ "locSettingsBtn","panelSettings","panelSettingsClose","panelSourceList","panelIncludeList","panelTitleInput","panelSettingsSave","panelSettingsReset",
  "detail","detailTitle","detailSub","detailBody","detailClose",
  "login","loginForm","loginEmail","loginPassword","loginError","loginClose","logoutBtn"].forEach((id) => { els[id] = $(id); });
 
@@ -73,24 +74,91 @@ function offlineShort(node) {
   if (sec >= 3600) return "离线 " + (sec / 3600).toFixed(1).replace(/\.0$/, "") + " 小时";
   return "离线 " + Math.max(1, Math.floor(sec / 60)) + " 分钟";
 }
-function locationOf(node) { return str(node.location) || "未分类"; }
-/* 位置显示名：config.locationLabels 可把自由文本映射成好看的名字
-   （如 home→家里、office→单位）；不配则原样显示。内部筛选仍用原始值。 */
-function locationLabel(loc) {
-  const labels = CFG.locationLabels && typeof CFG.locationLabels === "object" ? CFG.locationLabels : {};
-  return str(labels[loc]) || loc;
+/* ---------- 多级分类模型（全自定义、交叉不限） ----------
+   config.categories 是分类树数组，每棵树一个一级维度（设备种类/设备位置/…），
+   层级不限、名称全自定义。每台设备 categories 是路径数组，一台可同时属于
+   多个维度、多个路径（交叉添加次数不限制），如
+   ["设备种类/NAS", "设备位置/家里/客厅", "连接方式/有线"]。
+   旧 group/location/place/room 写法自动转换成对应路径并合并去重。
+   设备路径里出现但树里没写的分类，菜单与面板会自动补上。 */
+const normPath = (v) => str(v).split("/").map((x) => x.trim()).filter(Boolean).join("/");
+const pathSegs = (path) => normPath(path).split("/").filter(Boolean);
+const pathIn = (path, prefix) => path === prefix || path.startsWith(prefix + "/");
+function deviceCategories(over, fallbackGroup) {
+  const out = [];
+  const push = (path) => { const p = normPath(path); if (p && !out.includes(p)) out.push(p); };
+  if (Array.isArray(over?.categories)) over.categories.forEach(push);
+  if (str(over?.group)) push("设备种类/" + over.group);
+  const loc = str(over?.location) || str(over?.place) || str(over?.room);
+  if (loc) push("设备位置/" + loc);
+  if (fallbackGroup && !out.some((p) => pathSegs(p)[0] === "设备种类")) push("设备种类/" + fallbackGroup);
+  if (!out.some((p) => pathSegs(p)[0] === "设备位置")) push("设备位置/未分类");
+  return out;
 }
-/* 位置排序：config.locations（可选）仅定顺序，位置集合完全由设备
-   实际 location 值自动收集；其余按出现顺序，「未分类」最后 */
-function sortLocations(list) {
-  const configured = Array.isArray(CFG.locations) ? CFG.locations.map(str).filter(Boolean) : [];
-  return [...configured.filter((l) => list.includes(l)),
-    ...list.filter((l) => !configured.includes(l) && l !== "未分类"),
-    ...(list.includes("未分类") ? ["未分类"] : [])];
+/* 从 categories 派生 group/location（图标、拓扑中心、卡片副标题沿用） */
+function deriveGroupLocation(n) {
+  const kind = (n.categories || []).find((p) => pathSegs(p)[0] === "设备种类");
+  const loc = (n.categories || []).find((p) => pathSegs(p)[0] === "设备位置");
+  n.group = kind ? pathSegs(kind).slice(1).join("/") : str(n.group);
+  n.location = loc ? pathSegs(loc).slice(1).join("/") : (str(n.location) || "未分类");
+  return n;
+}
+function locationOf(node) { return str(node.location).trim() || "未分类"; }
+function locationLabel(loc) {
+  return String(loc || "未分类").split("/").map((x) => x.trim()).filter(Boolean).join(" · ");
+}
+/* 分类树：config 定义顺序在前，设备实际路径补齐缺失节点。
+   节点形状 { name, path, children: [] }，维度根 path = 维度名。 */
+function buildCategoryTree(nodes) {
+  const roots = [];
+  const byPath = new Map();
+  const ensure = (path) => {
+    const segs = pathSegs(path);
+    let parent = null, cur = "";
+    for (const seg of segs) {
+      cur = cur ? cur + "/" + seg : seg;
+      let node = byPath.get(cur);
+      if (!node) {
+        node = { name: seg, path: cur, children: [] };
+        byPath.set(cur, node);
+        if (parent) parent.children.push(node); else roots.push(node);
+      }
+      parent = node;
+    }
+    return parent;
+  };
+  const walk = (item, prefix) => {
+    const name = typeof item === "string" ? item : str(item?.name);
+    if (!name.trim()) return;
+    const path = prefix ? prefix + "/" + name.trim() : name.trim();
+    ensure(path);
+    const kids = (item && typeof item === "object" && Array.isArray(item.children)) ? item.children : [];
+    kids.forEach((k) => walk(k, path));
+  };
+  (Array.isArray(CFG.categories) ? CFG.categories : []).forEach((t) => walk(t, ""));
+  for (const n of nodes || []) (n.categories || []).forEach(ensure);
+  return { roots, byPath };
+}
+const nodeInPath = (n, prefix) => (n.categories || []).some((p) => pathIn(p, prefix));
+/* 位置框配置：source 指向分类路径、include 只显示指定子分区、title 标题。
+   URL ?panel=路径 / ?panelInclude=a,b 可临时覆盖（方便预览两种呈现）。 */
+function panelConfig() {
+  /* 优先级：URL ?panel= 临时预览 > 界面设置（localStorage）> config 默认值 */
+  const cfg = (CFG.locationPanel && typeof CFG.locationPanel === "object") ? CFG.locationPanel : {};
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(SHORT + ":panel") || "null"); } catch { saved = null; }
+  const source = normPath(params.get("panel") || saved?.source || cfg.source || "设备位置");
+  const incParam = params.get("panelInclude");
+  const include = incParam != null
+    ? incParam.split(",").map((x) => x.trim()).filter(Boolean)
+    : (Array.isArray(saved?.include) ? saved.include.map((x) => str(x).trim()).filter(Boolean)
+      : saved ? null
+      : (Array.isArray(cfg.include) ? cfg.include.map((x) => str(x).trim()).filter(Boolean) : null));
+  return { title: str(saved?.title) || str(cfg.title) || "位置分布", source, include };
 }
 
 /* 内部统一设备模型（演示与 Beszel 真实数据都映射成这个形状）：
-   { id, name, group, location, os, kernel, arch, cpu_name, cpu_cores,
+   { id, name, categories[], group, location（由 categories 派生）, os, kernel, arch, cpu_name, cpu_cores,
      containers, temp, online, offline_ago, agent_version, remark,
      month_rx/tx, day_rx/tx, total_rx/tx,
      metrics: { cpu, load[3], mem_total, mem_used, swap_total, swap_used,
@@ -172,11 +240,10 @@ function mapBeszelSystem(sys, details, latestStats, containerCount) {
     }
   }
   const updatedMs = Date.parse(sys.updated || "");
-  return {
+  return deriveGroupLocation({
     id: sys.id, name: str(sys.name) || str(info.h) || "未命名设备",
-    group: over.group || autoGroup(sys, info, details),
-    /* location 优先；兼容旧版 place / room 写法（值按位置理解，建议改名为 location） */
-    location: str(over.location) || str(over.place) || str(over.room) || "未分类",
+    categories: deviceCategories(over, autoGroup(sys, info, details)),
+    group: "", location: "", /* 由 deriveGroupLocation 从 categories 派生 */
     os: str(details?.os) || osName(info.os),
     kernel: str(details?.kernel) || str(info.k),
     arch: str(details?.arch) || "",
@@ -191,7 +258,7 @@ function mapBeszelSystem(sys, details, latestStats, containerCount) {
     month_rx: 0, month_tx: 0, day_rx: 0, day_tx: 0,
     total_rx: totalRx, total_tx: totalTx,
     metrics,
-  };
+  });
 }
 async function fetchBeszelNodes() {
   const [systems, details, containers] = await Promise.all([
@@ -272,17 +339,20 @@ function showError(message) {
   els.errorBar.hidden = !message;
   if (message) els.errorText.textContent = message;
 }
-/* 分组与位置筛选的共同作用域：卡片与顶部四板块都以此为准 */
-function scopedNodes(nodes) {
+/* 分类筛选的共同作用域：卡片与顶部四板块都以此为准。
+   多维度同时选 = 交集（AND）；同维度单选一条路径（选中父级包含其下全部）。 */
+function scopedNodes(nodes, exceptDim) {
   let out = nodes;
-  if (state.group !== null) out = out.filter((n) => str(n.group) === state.group);
-  if (state.location !== null) out = out.filter((n) => locationOf(n) === state.location);
+  for (const [dim, path] of Object.entries(state.catSel)) {
+    if (!path || dim === exceptDim) continue;
+    out = out.filter((n) => nodeInPath(n, path));
+  }
   return out;
 }
 /* ---------- 顶部四板块：网络拓扑 / 位置分布 / 实时流量 / 设备状态 ----------
    原总览 6 框数据并入四板块：节点情况→设备状态圆环，CPU/硬盘→小仪表，
    实时速率/本月/累计流量→实时流量板块，最忙设备→拓扑角标。
-   四板块与卡片共用 scopedNodes 作用域（分组/位置筛选跟随）。 */
+   四板块与卡片共用 scopedNodes 作用域（多级分类筛选跟随）。 */
 const SVGNS = "http://www.w3.org/2000/svg";
 function svgEl(tag, attrs, text) {
   const n = document.createElementNS(SVGNS, tag);
@@ -413,54 +483,164 @@ function renderTopology(st) {
 }
 
 function renderLocations(st) {
-  /* 位置分区全自定义：分区从设备实际 location 值自动收集生成，
-     有什么位置显示什么；config.locations 可选、仅用于排序；
-     只有一个位置时单区铺满，未标 location 的设备落「未分类」区。 */
-  const present = [...new Set(st.nodes.map(locationOf))];
-  const locations = sortLocations(present);
-  if (!locations.length) locations.push("未分类");
-  els.locTag.textContent = locations.length + " 个位置";
-  const offLocs = [...new Set(st.offline.map(locationOf))];
+  /* 「位置分布」框内容可自定义（config.locationPanel）：
+     source 指向分类树任意路径，框内按该路径的下一级分区——
+     source "设备位置" 显示大类（家里/单位/其他），
+     source "设备位置/家里" 显示房间（书房/客厅/…），
+     include 只显示指定分区，其余设备合并「其他」区；
+     source 也可指向「设备种类」等任意维度，标题 title 可改。
+     分区内若还有更深层级（如大类区内的房间）自动分子区。 */
+  const panel = panelConfig();
+  const tree = buildCategoryTree(state.nodes || []);
+  els.locTitle.textContent = "📍 " + panel.title;
+  els.locPanel.setAttribute("aria-label", panel.title);
+  const srcSegs = pathSegs(panel.source);
+  /* 每台设备在 source 下的分区名：路径比 source 深一段取该段，
+     恰好等于 source 归「直属」，不属于 source 归 null（→其他区）。
+     一台设备交叉挂了多个 source 下路径时，取第一个命中的分区。 */
+  const partitionOf = (n) => {
+    for (const path of n.categories || []) {
+      if (!pathIn(path, panel.source)) continue;
+      const segs = pathSegs(path);
+      return segs.length > srcSegs.length ? segs[srcSegs.length] : "";
+    }
+    return null;
+  };
+  const subOf = (n, part) => {
+    for (const path of n.categories || []) {
+      const segs = pathSegs(path);
+      if (pathIn(path, panel.source) && segs[srcSegs.length] === part && segs.length > srcSegs.length + 1) {
+        return segs.slice(srcSegs.length + 1).join("/");
+      }
+    }
+    return null;
+  };
+  /* 分区顺序：include 顺序 > 分类树子级顺序 > 设备出现顺序；「其他」最后 */
+  const treeKids = (tree.byPath.get(panel.source)?.children || []).map((c) => c.name);
+  const present = [...new Set(st.nodes.map(partitionOf))];
+  let parts;
+  if (panel.include && panel.include.length) {
+    parts = panel.include.filter((x) => present.includes(x));
+  } else {
+    parts = [...treeKids.filter((x) => present.includes(x)),
+      ...present.filter((x) => x !== null && x !== "" && !treeKids.includes(x))];
+    if (present.includes("")) parts.push("");
+  }
+  const inParts = (n) => parts.includes(partitionOf(n));
+  const otherDevs = st.nodes.filter((n) => !inParts(n));
+  const zones = parts.map((part) => ({
+    part, label: part === "" ? "直属" : part,
+    devs: st.nodes.filter((n) => partitionOf(n) === part),
+  }));
+  if (otherDevs.length) zones.push({ part: null, label: "其他", devs: otherDevs });
+  if (!zones.length) zones.push({ part: null, label: "其他", devs: [] });
+  const subCount = new Set(zones.flatMap((z) => z.part === null ? []
+    : z.devs.map((n) => subOf(n, z.part)).filter(Boolean).map((x) => z.part + "/" + x))).size;
+  els.locTag.textContent = zones.length + " 个分区" + (subCount ? " · " + subCount + " 个子区" : "");
+  const offLocs = [...new Set(st.offline.map((n) => locationLabel(locationOf(n))))];
   els.locFoot.replaceChildren(
-    el("span", "", "设备按位置分布"),
-    el("span", "", st.offline.length ? offLocs.map(locationLabel).join("、") + " " + st.offline.length + " 台离线" : "全部在线"),
+    el("span", "", "按「" + srcSegs.join(" · ") + "」分布"),
+    el("span", "", st.offline.length ? offLocs.join("、") + " " + st.offline.length + " 台离线" : "全部在线"),
   );
   const W = 300, H = 272, gap = 6;
-  const cols = locations.length === 1 ? 1 : locations.length <= 4 ? 2 : 3;
-  const rows = Math.ceil(locations.length / cols);
-  const cw = (W - gap * (cols + 1)) / cols, ch = (H - gap * (rows + 1)) / rows;
   const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "panel-svg", role: "img",
-    "aria-label": "位置分布：共 " + locations.length + " 个位置" });
-  /* 3 个位置时首个（通常家里，设备最多）横跨整行，避免留空格 */
-  const spanFirst = locations.length === 3;
-  const cells = locations.map((loc, i) => {
-    if (spanFirst) {
-      if (i === 0) return { loc, x: gap, y: gap, w: W - gap * 2, h: ch };
-      return { loc, x: gap + (i - 1) * (cw + gap), y: gap + ch + gap, w: cw, h: ch };
-    }
-    return { loc, x: gap + (i % cols) * (cw + gap), y: gap + Math.floor(i / cols) * (ch + gap), w: cw, h: ch };
-  });
-  for (const { loc, x, y, w, h } of cells) {
-    const devs = st.nodes.filter((n) => locationOf(n) === loc);
+    "aria-label": panel.title + "：共 " + zones.length + " 个分区" + (subCount ? "、" + subCount + " 个子区" : "") });
+  /* 分区布局：1 个铺满；2 个并排；3 个时设备最多的分区横跨整行
+     （占约 58% 高，子区更舒展），其余两个并排在下；4 个 2×2；更多 3 列网格。 */
+  let cells;
+  if (zones.length === 1) {
+    cells = [{ zone: zones[0], x: gap, y: gap, w: W - gap * 2, h: H - gap * 2 }];
+  } else if (zones.length === 2) {
+    const cw = (W - gap * 3) / 2;
+    cells = zones.map((zone, i) => ({ zone, x: gap + i * (cw + gap), y: gap, w: cw, h: H - gap * 2 }));
+  } else if (zones.length === 3) {
+    const big = zones.filter((z) => z.part !== null).slice()
+      .sort((a, b) => b.devs.length - a.devs.length)[0] || zones[0];
+    const rest = zones.filter((z) => z !== big);
+    const bigH = Math.round((H - gap * 3) * 0.58), cw = (W - gap * 3) / 2;
+    cells = [{ zone: big, x: gap, y: gap, w: W - gap * 2, h: bigH },
+      ...rest.map((zone, i) => ({ zone, x: gap + i * (cw + gap), y: gap + bigH + gap, w: cw, h: H - gap * 3 - bigH }))];
+  } else {
+    const cols = zones.length === 4 ? 2 : 3;
+    const rows = Math.ceil(zones.length / cols);
+    const cw = (W - gap * (cols + 1)) / cols, ch = (H - gap * (rows + 1)) / rows;
+    cells = zones.map((zone, i) => ({ zone,
+      x: gap + (i % cols) * (cw + gap), y: gap + Math.floor(i / cols) * (ch + gap), w: cw, h: ch }));
+  }
+
+  /* 设备落点：宽子区横排（图标+名称+CPU），窄子区竖排（图标在上名称在下）；
+     设备多时自动缩小图标与字号，保证不溢出 */
+  const drawDevices = (devs, x, y, w, h) => {
+    if (!devs.length || w < 30 || h < 24) return;
+    const stack = w < 96;
+    const cols = stack ? 1 : (devs.length > 2 && w > 170 ? 2 : 1);
+    const rows = Math.ceil(devs.length / cols);
+    const cellW = w / cols, cellH = h / rows;
+    devs.forEach((n, j) => {
+      const cx0 = x + (j % cols) * cellW, cy0 = y + Math.floor(j / cols) * cellH;
+      const g = clickableNode(svgEl("g"), n);
+      if (stack) {
+        const r = clamp(Math.min(cellW, cellH - 14) / 2 - 2, 7, 14);
+        const dx = cx0 + cellW / 2, dy = cy0 + Math.max(r + 3, (cellH - 16) / 2);
+        g.append(svgEl("circle", { cx: dx, cy: dy, r, class: "node-disc" + (n.online ? "" : " is-off") }),
+          svgEl("text", { x: dx, y: dy + r * 0.38, class: "node-icon" + (n.online ? "" : " is-off"), "font-size": Math.round(r * 0.95) }, deviceIcon(n)),
+          svgEl("circle", { cx: dx + r * 0.78, cy: dy - r * 0.78, r: 3.4, class: n.online ? "dot-on" : "dot-off" }),
+          svgEl("text", { x: dx, y: dy + r + 13, class: "loc-dev loc-dev-stack" + (n.online ? "" : " is-off"),
+            "font-size": cellW < 62 ? 9.5 : 10.5 }, shortName(n.name, cellW < 62 ? 5 : 7)));
+      } else {
+        const r = clamp(cellH / 2 - 3, 8, 14);
+        const dx = cx0 + r + 8, dy = cy0 + cellH / 2;
+        const showSub = cols === 1 && cellH >= 34 && cellW >= 130;
+        g.append(svgEl("circle", { cx: dx, cy: dy, r, class: "node-disc" + (n.online ? "" : " is-off") }),
+          svgEl("text", { x: dx, y: dy + r * 0.38, class: "node-icon" + (n.online ? "" : " is-off"), "font-size": Math.round(r * 0.95) }, deviceIcon(n)),
+          svgEl("circle", { cx: dx + r * 0.78, cy: dy - r * 0.78, r: 3.4, class: n.online ? "dot-on" : "dot-off" }),
+          svgEl("text", { x: dx + r + 7, y: dy + (showSub ? -1 : 4), class: "loc-dev" + (n.online ? "" : " is-off") },
+            shortName(n.name, cols === 2 ? 8 : cellW < 120 ? 6 : 11)));
+        if (showSub) g.append(svgEl("text", { x: dx + r + 7, y: dy + 13, class: "node-sub loc-sub" },
+          n.online && n.metrics ? "CPU " + fmtPct(n.metrics.cpu) : offlineShort(n)));
+      }
+      svg.append(g);
+    });
+  };
+
+  for (const { zone, x, y, w, h } of cells) {
+    const devs = zone.devs;
     svg.append(svgEl("rect", { x, y, width: w, height: h, rx: 12, class: "loc-box" }),
-      svgEl("text", { x: x + 11, y: y + 21, class: "loc-name" }, locationLabel(loc)),
+      svgEl("text", { x: x + 11, y: y + 21, class: "loc-name" }, zone.label),
       svgEl("text", { x: x + w - 11, y: y + 21, class: "node-sub loc-count" },
         devs.filter((n) => n.online).length + "/" + devs.length + " 在线"));
-    const twoCol = devs.length > 3 && w > 180;
-    const availH = h - 30;
-    const rowH = Math.min(38, availH / Math.max(1, Math.ceil(devs.length / (twoCol ? 2 : 1))));
-    devs.forEach((n, j) => {
-      const col = twoCol ? j % 2 : 0, row = twoCol ? Math.floor(j / 2) : j;
-      const dx = x + 24 + col * (w / 2), dy = y + 30 + rowH * row + rowH / 2;
-      const g = clickableNode(svgEl("g"), n);
-      g.append(svgEl("circle", { cx: dx, cy: dy, r: 14, class: "node-disc" + (n.online ? "" : " is-off") }),
-        svgEl("text", { x: dx, y: dy + 5.5, class: "node-icon" + (n.online ? "" : " is-off"), "font-size": 13 }, deviceIcon(n)),
-        svgEl("circle", { cx: dx + 11, cy: dy - 11, r: 3.6, class: n.online ? "dot-on" : "dot-off" }),
-        svgEl("text", { x: dx + 20, y: dy - 1, class: "loc-dev" + (n.online ? "" : " is-off") },
-          shortName(n.name, twoCol ? 8 : w < 110 ? 5 : 11)));
-      if (!twoCol && w >= 110) g.append(svgEl("text", { x: dx + 20, y: dy + 13, class: "node-sub loc-sub" },
-        n.online && n.metrics ? "CPU " + fmtPct(n.metrics.cpu) : offlineShort(n)));
-      svg.append(g);
+    const innerX = x + 6, innerY = y + 28, innerW = w - 12, innerH = h - 34;
+    if (zone.part === null) { drawDevices(devs, innerX, innerY, innerW, innerH); continue; }
+    /* 子区：分区内还有更深层级才分子区（如大类区内的房间） */
+    const subTreeKids = (tree.byPath.get(panel.source + "/" + zone.part)?.children || []).map((c) => c.name);
+    const presentSubs = [...new Set(devs.map((n) => subOf(n, zone.part)))];
+    const subs = [...subTreeKids.filter((x) => presentSubs.includes(x)),
+      ...presentSubs.filter((x) => x !== null && !subTreeKids.includes(x)),
+      ...(presentSubs.includes(null) ? [null] : [])];
+    if (subs.length === 1 && subs[0] === null) {
+      drawDevices(devs, innerX, innerY, innerW, innerH);
+      continue;
+    }
+    let cols;
+    if (subs.length <= 4 && innerW / subs.length >= 62) cols = subs.length;
+    else if (innerW >= 240) cols = Math.min(3, subs.length);
+    else cols = Math.min(2, subs.length);
+    const rows = Math.ceil(subs.length / cols);
+    const sgap = 5;
+    const sh = (innerH - sgap * (rows - 1)) / rows;
+    subs.forEach((sub, i) => {
+      const row = Math.floor(i / cols), col = i % cols;
+      /* 末行子区少时拉伸铺满整行，不留空格 */
+      const inRow = Math.min(cols, subs.length - row * cols);
+      const sw = (innerW - sgap * (inRow - 1)) / inRow;
+      const sx = innerX + col * (sw + sgap);
+      const sy = innerY + row * (sh + sgap);
+      const subDevs = devs.filter((n) => subOf(n, zone.part) === sub);
+      svg.append(svgEl("rect", { x: sx, y: sy, width: sw, height: sh, rx: 9, class: "loc-subbox" }),
+        svgEl("text", { x: sx + 8, y: sy + 16, class: "loc-room" },
+          shortName(sub === null ? "未细分" : sub, sw < 76 ? 4 : 7)),
+        svgEl("text", { x: sx + sw - 8, y: sy + 16, class: "node-sub loc-room-count" }, subDevs.length + " 台"));
+      drawDevices(subDevs, sx + 3, sy + 20, sw - 6, sh - 23);
     });
   }
   els.locStage.replaceChildren(svg);
@@ -589,57 +769,115 @@ function renderPanels() {
   renderStatus(st);
 }
 function renderFilters() {
+  /* 多级分类菜单（不再左右分）：一行一级维度 tabs（全部 + 设备种类/设备位置/…），
+     点维度展开其选项行；有子级的选项选中后展开下一级行（如家里→房间行），
+     层级不限。选项台数按「其他维度已选条件」计数（分面计数口径，
+     本维度已选不影响本维度各选项台数）。多维度同时选 = 交集；
+     已选条件以可关闭 chips 汇总，点 × 取消单个、可全部清除；
+     同维度单选一条路径，再点已选选项取消该维度。 */
   const nodes = state.nodes || [];
-  /* 左：设备分组（config 映射或按系统类型自动归类），与右侧位置无关 */
-  const groups = [...new Set(nodes.map((n) => str(n.group)).filter(Boolean))];
-  const hasUngrouped = nodes.some((n) => !str(n.group));
-  els.groups.hidden = groups.length === 0;
-  if (!groups.length) state.group = null;
-  else {
-    const items = [{ value: null, label: "全部" }, ...groups.map((g) => ({ value: g, label: g }))];
-    if (hasUngrouped) items.push({ value: "", label: "未分组" });
-    if (!items.some((i) => i.value === state.group)) state.group = null;
-    els.groups.replaceChildren(...items.map((i) => {
-      const b = el("button", "chip" + (state.group === i.value ? " is-on" : ""), i.label);
-      b.type = "button";
-      b.setAttribute("aria-pressed", String(state.group === i.value));
-      b.addEventListener("click", () => { state.group = i.value; render(); });
-      return b;
-    }));
+  const tree = buildCategoryTree(nodes);
+  const dims = tree.roots.map((r) => r.name);
+  for (const dim of Object.keys(state.catSel)) if (!dims.includes(dim)) delete state.catSel[dim];
+  if (state.catOpen && !dims.includes(state.catOpen)) state.catOpen = null;
+  els.catBar.hidden = !nodes.length || !dims.length;
+  if (els.catBar.hidden) return; /* 数据未到时保留 URL 预选，不清条件 */
+
+  const chipBtn = (label, count, on, dataset, onClick, extraCls) => {
+    const b = el("button", "chip" + (extraCls ? " " + extraCls : "") + (on ? " is-on" : ""));
+    b.type = "button";
+    for (const [k, v] of Object.entries(dataset || {})) b.dataset[k] = v;
+    b.setAttribute("aria-pressed", String(on));
+    b.append(el("span", "", label));
+    if (count != null) b.append(el("span", "chip-count", count));
+    b.addEventListener("click", onClick);
+    return b;
+  };
+
+  /* 一级维度 tabs */
+  const anySel = Object.values(state.catSel).some(Boolean);
+  const dimBtns = [chipBtn("全部", nodes.length, !anySel && !state.catOpen, { catDim: "all" }, () => {
+    state.catSel = {}; state.catOpen = null; render();
+  }, "cat-dim")];
+  for (const root of tree.roots) {
+    const sel = state.catSel[root.name];
+    const label = root.name + (sel ? "：" + pathSegs(sel).slice(1).join(" · ") : "");
+    dimBtns.push(chipBtn(label, null, state.catOpen === root.name || !!sel,
+      { catDim: root.name }, () => {
+        state.catOpen = state.catOpen === root.name ? null : root.name;
+        render();
+      }, "cat-dim" + (sel ? " has-sel" : "")));
   }
-  /* 右：位置自动分类（靠右对齐）。分类从设备实际 location 值自动
-     收集，有设备的位置才显示并带台数；点选过滤、再点取消。
-     只有一个位置时（如临时全在家里）筛选无意义，整组 chips 隐藏，
-     位置信息由「位置分布」面板单区呈现，避免「全部位置/家里」冗余。 */
-  const locs = sortLocations([...new Set(nodes.map(locationOf))]);
-  const counts = new Map(locs.map((l) => [l, nodes.filter((n) => locationOf(n) === l).length]));
-  els.locations.hidden = locs.length <= 1;
-  if (locs.length <= 1 || (state.location !== null && !locs.includes(state.location))) state.location = null;
-  if (locs.length > 1) {
-    const items = [{ value: null, label: "全部位置", count: nodes.length },
-      ...locs.map((l) => ({ value: l, label: locationLabel(l), count: counts.get(l) }))];
-    els.locations.replaceChildren(...items.map((i) => {
-      const on = state.location === i.value;
-      const b = el("button", "chip location-chip" + (on ? " is-on" : ""));
-      b.type = "button";
-      b.dataset.location = i.value || "all";
-      b.setAttribute("aria-pressed", String(on));
-      b.setAttribute("aria-label", i.value ? "筛选" + i.label + "设备，共 " + i.count + " 台" : "显示全部位置设备，共 " + i.count + " 台");
-      const mark = el("span", "geo-mark");
-      mark.setAttribute("aria-hidden", "true");
-      b.append(mark, el("span", "", i.label), el("span", "chip-count", i.count));
-      b.addEventListener("click", () => { state.location = on && i.value !== null ? null : i.value; render(); });
-      return b;
-    }));
+  els.catDims.replaceChildren(...dimBtns);
+
+  /* 展开维度的选项行：逐级展开到已选路径的下一级 */
+  const optionRows = [];
+  if (state.catOpen) {
+    const dim = state.catOpen;
+    const base = scopedNodes(nodes, dim);
+    let parentPath = dim;
+    let depth = 1;
+    while (true) {
+      const levelNodes = tree.byPath.get(parentPath)?.children || [];
+      if (!levelNodes.length) break;
+      const row = el("div", "cat-row");
+      row.style.paddingLeft = ((depth - 1) * 22) + "px";
+      row.dataset.catLevel = String(depth);
+      const sel = state.catSel[dim] || null;
+      for (const opt of levelNodes) {
+        if (!nodes.some((n) => nodeInPath(n, opt.path))) continue; /* 无设备的分类不显示 */
+        const count = base.filter((n) => nodeInPath(n, opt.path)).length;
+        const on = sel === opt.path;
+        const ancestor = sel && pathIn(sel, opt.path) && !on;
+        row.append(chipBtn(opt.name + (opt.children.length ? " ›" : ""), count, on || ancestor,
+          { catPath: opt.path }, () => {
+            if (state.catSel[dim] === opt.path) delete state.catSel[dim];
+            else state.catSel[dim] = opt.path;
+            render();
+          }, "cat-opt" + (ancestor ? " is-ancestor" : "")));
+      }
+      optionRows.push(row);
+      /* 已选路径在本行或更深、且该节点还有子级时，展开下一级行；
+         选到叶子（书房）时保留其所在行，方便改选/取消 */
+      if (!sel || pathSegs(sel).length < depth + 1) break;
+      const nextParent = pathSegs(sel).slice(0, depth + 1).join("/");
+      if (!tree.byPath.get(nextParent)?.children.length) break;
+      parentPath = nextParent;
+      depth += 1;
+    }
   }
-  els.filterRow.hidden = els.groups.hidden && els.locations.hidden;
+  els.catOptions.replaceChildren(...optionRows);
+  els.catOptions.hidden = !optionRows.length;
+
+  /* 已选条件汇总 chips */
+  const selEntries = Object.entries(state.catSel).filter(([, v]) => v);
+  els.catSelected.hidden = !selEntries.length;
+  if (selEntries.length) {
+    const items = [el("span", "cat-sel-label", "已选")];
+    for (const [dim, path] of selEntries) {
+      const c = el("button", "chip cat-sel-chip");
+      c.type = "button";
+      c.dataset.catClear = dim;
+      c.setAttribute("aria-label", "取消分类条件 " + dim + " " + pathSegs(path).slice(1).join(" "));
+      c.append(el("span", "", dim + "：" + pathSegs(path).slice(1).join(" · ")), el("span", "cat-x", "×"));
+      c.addEventListener("click", () => { delete state.catSel[dim]; render(); });
+      items.push(c);
+    }
+    const clear = el("button", "chip cat-clear-all", "全部清除");
+    clear.type = "button";
+    clear.addEventListener("click", () => { state.catSel = {}; render(); });
+    items.push(clear);
+    els.catSelected.replaceChildren(...items);
+  }
 }
 function visibleNodes() {
   let nodes = scopedNodes(state.nodes || []);
   if (state.status === "online") nodes = nodes.filter((n) => n.online);
   if (state.status === "offline") nodes = nodes.filter((n) => !n.online);
   const q = state.search.trim().toLowerCase();
-  if (q) nodes = nodes.filter((n) => [n.name, n.group, locationOf(n), locationLabel(locationOf(n)), n.os, n.arch, n.cpu_name, n.remark]
+  if (q) nodes = nodes.filter((n) => [n.name, n.group, locationOf(n), locationLabel(locationOf(n)),
+    ...(n.categories || []), ...(n.categories || []).map((p) => pathSegs(p).join(" ")),
+    n.os, n.arch, n.cpu_name, n.remark]
     .map(str).join(" ").toLowerCase().includes(q));
   const m = (n) => n.metrics;
   const by = {
@@ -743,13 +981,14 @@ function render() {
   const focusedId = document.activeElement?.dataset?.nodeId;
   els.grid.replaceChildren(...nodes.map(nodeCard));
   if (focusedId) els.grid.querySelector('[data-node-id="' + CSS.escape(focusedId) + '"]')?.focus({ preventScroll: true });
+  const selText = Object.entries(state.catSel).filter(([, v]) => v)
+    .map(([dim, path]) => dim + "「" + pathSegs(path).slice(1).join(" · ") + "」").join(" + ");
   els.resultMeta.textContent = "共 " + state.nodes.length + " 台 · 当前显示 " + nodes.length + " 台"
-    + (state.group === null ? "" : " · 分组「" + (state.group || "未分组") + "」")
-    + (state.location === null ? "" : " · 位置「" + locationLabel(state.location) + "」");
+    + (selText ? " · 分类 " + selText : "");
   els.empty.hidden = nodes.length > 0;
   if (!nodes.length) {
     if (!state.nodes.length) { els.emptyTitle.textContent = "暂无设备"; els.emptyText.textContent = "Beszel 里还没有设备，或当前账号没有被分享任何设备。在 Beszel 后台添加 Agent 后，这里会自动出现。"; }
-    else { els.emptyTitle.textContent = "没有符合条件的设备"; els.emptyText.textContent = "换个关键词，或清除状态 / 分组 / 位置筛选再试。"; }
+    else { els.emptyTitle.textContent = "没有符合条件的设备"; els.emptyText.textContent = "换个关键词，或清除状态 / 分类筛选再试。"; }
   }
 }
 
@@ -844,7 +1083,7 @@ function detailCells(n) {
   const add = (k, v) => { if (v !== "" && v != null) cells.push([k, v]); };
   add("状态", n.online ? (m ? "在线" : "已连接，等待上报") : offlineLabel(n));
   add("位置", locationLabel(locationOf(n)));
-  add("分组", str(n.group));
+  add("分类", (n.categories || []).map((p) => pathSegs(p).join(" · ")).join("；"));
   add("系统", [str(n.os), str(n.arch)].filter(Boolean).join(" · "));
   add("内核", str(n.kernel));
   add("CPU", [str(n.cpu_name), num(n.cpu_cores) ? n.cpu_cores + " 核" : ""].filter(Boolean).join(" · "));
@@ -926,8 +1165,8 @@ els.detail.addEventListener("click", (e) => { if (e.target === els.detail) els.d
 els.detail.addEventListener("close", () => { state.detailId = null; });
 
 /* ---------- 演示模式（未配置/未登录自动进入，界面明确标注） ----------
-   演示设备多位置：家里（飞牛 NAS、绿联 DXP、Windows 台式机、Mac、
-   OpenWrt 路由器）、单位（Debian 服务器）、其他（一台离线旧笔记本）。 */
+   演示设备交叉分类：种类 + 位置（家里房间/单位办公室/其他）+ 连接方式，
+   一台同时挂三个维度。 */
 const GiB = 1024 ** 3;
 function demoDevice(id, name, group, os, kernel, arch, cpuName, cores, memGiB, diskGiB, seed, extra) {
   const m = {
@@ -938,8 +1177,8 @@ function demoDevice(id, name, group, os, kernel, arch, cpuName, cores, memGiB, d
     disk_total: diskGiB * GiB, disk_used: diskGiB * GiB * (0.28 + seed * 0.07),
     net_rx: (1.5 + seed * 2.8) * 1024 ** 2, net_tx: (0.8 + seed * 1.5) * 1024 ** 2,
   };
-  return {
-    id, name, group, location: "家里",
+  return deriveGroupLocation({
+    id, name, group, location: "家里", categories: [],
     os, kernel, arch, cpu_name: cpuName, cpu_cores: cores,
     containers: null, temp: null, online: true, offline_ago: null,
     agent_version: "demo", remark: "",
@@ -947,24 +1186,24 @@ function demoDevice(id, name, group, os, kernel, arch, cpuName, cores, memGiB, d
     day_rx: (1.6 + seed * 0.7) * GiB, day_tx: (1.1 + seed * 0.5) * GiB,
     total_rx: (420 + seed * 510) * GiB, total_tx: (310 + seed * 390) * GiB,
     metrics: m, _seed: seed, ...extra,
-  };
+  });
 }
 function demoFleet() {
   return [
     demoDevice("demo-fnnas", "飞牛 NAS", "NAS", "fnOS", "6.12.18", "x86_64", "Intel N100", 4, 16, 12000, 1,
-      { location: "家里", containers: 14, temp: 42, remark: "Hub 与影音库" }),
+      { categories: ["设备种类/NAS", "设备位置/家里/客厅", "连接方式/有线"], containers: 14, temp: 42, remark: "Hub 与影音库" }),
     demoDevice("demo-dxp", "绿联 DXP4800", "NAS", "UGOS Pro", "6.1.0", "x86_64", "Intel N100", 4, 8, 8000, 2,
-      { location: "家里", containers: 6, temp: 45 }),
+      { categories: ["设备种类/NAS", "设备位置/家里/地下室", "连接方式/有线"], containers: 6, temp: 45 }),
     demoDevice("demo-win", "Windows 台式机", "电脑", "Windows 11", "10.0.26100", "x86_64", "AMD Ryzen 7 7800X3D", 8, 32, 2000, 3,
-      { location: "家里", temp: 58 }),
+      { categories: ["设备种类/电脑", "设备位置/家里/书房", "连接方式/有线"], temp: 58 }),
     demoDevice("demo-mac", "MacBook Pro", "电脑", "macOS 15", "24.2.0", "arm64", "Apple M3 Pro", 11, 18, 512, 4,
-      { location: "家里", temp: 51 }),
+      { categories: ["设备种类/电脑", "设备位置/家里/书房", "连接方式/无线"], temp: 51 }),
     demoDevice("demo-debian", "Debian 服务器", "服务器", "Debian 12", "6.1.0-28", "x86_64", "Intel i5-12400", 6, 32, 4000, 5,
-      { location: "单位", containers: 22, temp: 47, remark: "单位服务都在这" }),
+      { categories: ["设备种类/服务器", "设备位置/单位/办公室", "连接方式/有线"], containers: 22, temp: 47, remark: "单位服务都在这" }),
     demoDevice("demo-openwrt", "OpenWrt 路由器", "网络", "OpenWrt 24.10", "6.6.73", "aarch64", "MediaTek MT7986", 4, 1, 8, 6,
-      { location: "家里", temp: 55 }),
+      { categories: ["设备种类/网络", "设备位置/家里/弱电箱", "连接方式/有线"], temp: 55 }),
     demoDevice("demo-old", "旧笔记本（离线示例）", "电脑", "Windows 10", "10.0.19045", "x86_64", "Intel i5-8265U", 4, 8, 256, 7,
-      { location: "其他", online: false, metrics: null, offline_ago: 5400 }),
+      { categories: ["设备种类/电脑", "设备位置/其他", "连接方式/无线"], online: false, metrics: null, offline_ago: 5400 }),
   ];
 }
 function demoTick() {
@@ -1125,8 +1364,106 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+/* ---------- 位置框界面设置 ----------
+   标题旁 ⚙ 打开：选显示层级（大类或某大类下的房间等任意分类路径）、
+   勾选显示哪几个分区、改框标题；保存到 localStorage 立即生效，
+   config.locationPanel 只作默认值，「恢复默认」清除本机设置。 */
+let panelDraft = null;
+function panelSourceOptions(tree) {
+  /* 所有带子级的分类路径都可作显示层级 */
+  const out = [];
+  const walk = (node) => {
+    if (node.children.length) out.push(node);
+    node.children.forEach(walk);
+  };
+  tree.roots.forEach(walk);
+  return out;
+}
+function renderPanelSettings() {
+  const tree = buildCategoryTree(state.nodes || []);
+  const sources = panelSourceOptions(tree);
+  if (!sources.some((n) => n.path === panelDraft.source)) {
+    panelDraft.source = sources[0]?.path || "设备位置";
+    panelDraft.include = null;
+  }
+  els.panelSourceList.replaceChildren(...sources.map((node) => {
+    const label = el("label", "panel-source-item" + (panelDraft.source === node.path ? " is-on" : ""));
+    const radio = el("input");
+    radio.type = "radio"; radio.name = "panelSource"; radio.value = node.path;
+    radio.checked = panelDraft.source === node.path;
+    radio.addEventListener("change", () => {
+      panelDraft.source = node.path;
+      panelDraft.include = null; /* 换层级默认全部分区都显示 */
+      renderPanelSettings();
+    });
+    const kids = node.children.map((c) => c.name).join(" / ");
+    const text = el("span");
+    text.append(el("b", "", pathSegs(node.path).join(" · ")),
+      el("small", "", "显示：" + kids));
+    label.append(radio, text);
+    return label;
+  }));
+  const srcNode = tree.byPath.get(panelDraft.source);
+  const kids = srcNode ? srcNode.children : [];
+  els.panelIncludeList.replaceChildren(...kids.map((kid) => {
+    const checked = !panelDraft.include || panelDraft.include.includes(kid.name);
+    const label = el("label", "panel-include-item" + (checked ? " is-on" : ""));
+    const box = el("input");
+    box.type = "checkbox"; box.value = kid.name; box.checked = checked;
+    box.addEventListener("change", () => {
+      const all = kids.map((k) => k.name);
+      const cur = panelDraft.include ? [...panelDraft.include] : [...all];
+      panelDraft.include = box.checked
+        ? all.filter((x) => cur.includes(x) || x === kid.name)
+        : cur.filter((x) => x !== kid.name);
+      if (panelDraft.include.length === all.length) panelDraft.include = null;
+      renderPanelSettings();
+    });
+    label.append(box, el("span", "", kid.name));
+    return label;
+  }));
+  els.panelTitleInput.value = panelDraft.title || "";
+}
+function openPanelSettings() {
+  const cur = panelConfig();
+  panelDraft = { source: cur.source, include: cur.include ? [...cur.include] : null, title: cur.title };
+  renderPanelSettings();
+  if (!els.panelSettings.open) els.panelSettings.showModal();
+}
+els.locSettingsBtn.addEventListener("click", openPanelSettings);
+els.panelSettingsClose.addEventListener("click", () => els.panelSettings.close());
+els.panelSettings.addEventListener("click", (e) => { if (e.target === els.panelSettings) els.panelSettings.close(); });
+els.panelSettingsSave.addEventListener("click", () => {
+  const title = els.panelTitleInput.value.trim();
+  localStorage.setItem(SHORT + ":panel", JSON.stringify({
+    source: panelDraft.source,
+    include: panelDraft.include && panelDraft.include.length ? panelDraft.include : null,
+    title: title || undefined,
+  }));
+  els.panelSettings.close();
+  render();
+});
+els.panelSettingsReset.addEventListener("click", () => {
+  localStorage.removeItem(SHORT + ":panel");
+  const cfg = (CFG.locationPanel && typeof CFG.locationPanel === "object") ? CFG.locationPanel : {};
+  panelDraft = {
+    source: normPath(cfg.source || "设备位置"),
+    include: Array.isArray(cfg.include) ? [...cfg.include] : null,
+    title: str(cfg.title) || "位置分布",
+  };
+  renderPanelSettings();
+  render();
+});
+
 /* ---------- 启动 ---------- */
 (function init() {
+  for (const raw of params.getAll("cat")) {
+    const path = normPath(raw);
+    if (pathSegs(path).length > 1) {
+      state.catSel[pathSegs(path)[0]] = path;
+      state.catOpen = pathSegs(path)[0];
+    }
+  }
   render();
   startLive();
   const openId = params.get("node");

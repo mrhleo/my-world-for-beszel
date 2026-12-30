@@ -10,7 +10,7 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
 <title>My World · 家</title>
 <link rel="icon" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="assets/app.css?v=0.1.2">
+<link rel="stylesheet" href="assets/app.css?v=0.2.0">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grain"></span></div>
@@ -44,8 +44,8 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
       <div id="topoStage" class="panel-stage"></div>
       <div id="topoFoot" class="panel-foot"></div>
     </article>
-    <article class="panel glass" aria-label="位置分布">
-      <div class="panel-head"><h2>📍 位置分布</h2><span id="locTag" class="panel-tag"></span></div>
+    <article class="panel glass" id="locPanel" aria-label="位置分布">
+      <div class="panel-head"><h2 id="locTitle">📍 位置分布</h2><span class="panel-head-actions"><span id="locTag" class="panel-tag"></span><button id="locSettingsBtn" class="panel-set-btn" type="button" aria-label="设置位置分布框显示内容" title="设置显示内容">⚙</button></span></div>
       <div id="locStage" class="panel-stage"></div>
       <div id="locFoot" class="panel-foot"></div>
     </article>
@@ -64,7 +64,7 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
   <section class="toolbar glass" aria-label="筛选与排序">
     <div class="search-box">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
-      <input id="search" type="search" placeholder="搜索设备、系统、分组、位置…" aria-label="搜索设备" autocomplete="off">
+      <input id="search" type="search" placeholder="搜索设备、系统、分类…" aria-label="搜索设备" autocomplete="off">
       <kbd aria-hidden="true">/</kbd>
     </div>
     <div class="seg" role="group" aria-label="在线状态筛选">
@@ -86,9 +86,10 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
     </label>
   </section>
 
-  <div id="filterRow" class="filter-row" hidden>
-    <nav id="groups" class="groups" aria-label="设备分组" hidden></nav>
-    <nav id="locations" class="locations" aria-label="位置分类" hidden></nav>
+  <div id="catBar" class="cat-bar" hidden>
+    <nav id="catDims" class="cat-dims" aria-label="分类维度"></nav>
+    <div id="catOptions" class="cat-options"></div>
+    <div id="catSelected" class="cat-selected" aria-label="已选分类条件" hidden></div>
   </div>
 
   <p id="resultMeta" class="result-meta" role="status"></p>
@@ -119,6 +120,31 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
 </dialog>
 
 
+
+<dialog id="panelSettings" class="detail glass panel-settings" aria-labelledby="panelSettingsTitle">
+  <div class="detail-head">
+    <div class="detail-title-box">
+      <h2 id="panelSettingsTitle">位置分布框设置</h2>
+      <p class="muted">选择这个框显示哪一层、显示哪几个分区，保存后立即生效（存在本机浏览器）。</p>
+    </div>
+    <button id="panelSettingsClose" class="icon-btn" type="button" aria-label="关闭设置">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+    </button>
+  </div>
+  <div class="panel-settings-body">
+    <h3>显示层级</h3>
+    <div id="panelSourceList" class="panel-source-list" role="radiogroup" aria-label="显示层级"></div>
+    <h3>显示分区</h3>
+    <div id="panelIncludeList" class="panel-include-list"></div>
+    <p class="muted panel-settings-note">未勾选分区的设备会合并到「其他」区。</p>
+    <label class="panel-title-label">框标题<input id="panelTitleInput" type="text" maxlength="12" placeholder="位置分布"></label>
+    <div class="panel-settings-actions">
+      <button id="panelSettingsReset" class="mini-btn" type="button">恢复默认</button>
+      <button id="panelSettingsSave" class="login-submit panel-save" type="button">保存</button>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="login" class="detail glass login-dialog" aria-labelledby="loginTitle">
   <div class="detail-head">
     <div class="detail-title-box">
@@ -137,7 +163,7 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
     <button id="logoutBtn" class="mini-btn" type="button" hidden>退出登录（回到演示模式）</button>
   </form>
 </dialog>
-<script src="config.js?v=0.1.2"></script>
-<script src="assets/app.js?v=0.1.2" defer></script>
+<script src="config.js?v=0.2.0"></script>
+<script src="assets/app.js?v=0.2.0" defer></script>
 </body>
 </html>
