@@ -1,4 +1,4 @@
-/* My World for Beszel 配置
+/* Smart Device Panel · 智能设备管理面板（Beszel 家庭探针）配置
    部署后改这里即可，不需要重新构建。
    beszelUrl 留空 = 演示模式（虚构设备数据，界面有明确标注）。
    填上 Beszel Hub 地址（如 "http://192.168.1.10:8090"）后，
@@ -7,7 +7,7 @@ window.MY_WORLD_CONFIG = {
   /* Beszel Hub 地址。推荐同域反代后填 "/beszel" 并把 /beszel/ 反代到 Hub，
      或直接填局域网地址（注意 CORS，见 README）。 */
   beszelUrl: "",
-  siteName: "My World · 家",
+  siteName: "Smart Device Panel · 智能设备管理面板",
   siteSub: "Beszel 家庭设备",
   /* 默认配色：auto 跟随系统 / dark 夜间 / light 白天 */
   colorMode: "auto",
@@ -57,8 +57,10 @@ window.MY_WORLD_CONFIG = {
      兼容旧写法：group: "NAS" 等价 "设备种类/NAS"，
      location: "家里/客厅"（或旧 place/room）等价 "设备位置/家里/客厅"，
      与 categories 可混写、自动合并去重。
+     url 是「访问设备」按钮打开的预设网页地址（如 NAS 管理页），
+     也可在设备详情里界面设置（本机保存，优先于此处）。
      devices: {
-       "fnnas":     { categories: ["设备种类/NAS", "设备位置/家里/客厅", "连接方式/有线"] },
+       "fnnas":     { categories: ["设备种类/NAS", "设备位置/家里/客厅", "连接方式/有线"], url: "http://192.168.1.10:5666" },
        "mypc":      { categories: ["设备种类/电脑", "设备位置/家里/书房", "连接方式/有线"] },
        "mac":       { categories: ["设备种类/电脑", "设备位置/家里/书房", "连接方式/无线"] },
        "OpenWrt":   { categories: ["设备种类/网络", "设备位置/家里/弱电箱", "连接方式/有线"] },

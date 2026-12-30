@@ -1,25 +1,25 @@
-# My World for Beszel —— 局域网自用部署示例
-# 用法：把本目录放到 NAS 上，改好 config.js 里的 beszelUrl 后
-#   docker compose up -d
-# 然后局域网访问 http://NAS的IP:8088
-# 安全：不要把 8088 / 8090 映射到公网；外网访问请走 Tailscale 等 VPN 回家看。
+# Smart Device Panel · 智能设备管理面板 服务端版（带主题账号密码，设置跨浏览器同步）
+# 用法：改好 config.js 里的 beszelUrl 后 docker compose up -d
+# 局域网/反代域名打开 http://NAS或VPS的IP:8088，首次打开设置管理员账号密码。
+# 安全：建议经 1Panel 反代走 HTTPS 域名；不要把 Beszel 8090 裸奔公网。
 services:
   my-world:
-    image: nginx:alpine
+    build: .
+    image: my-world-beszel:latest
     container_name: my-world-beszel
     restart: unless-stopped
     ports:
-      - "8088:80"
+      - "8088:8088"
     volumes:
-      - ./:/usr/share/nginx/html:ro
-      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./data:/data
+      - ./config.js:/app/config.js:ro
 
-  # 可选：Beszel Hub 本体（已有 Hub 就删掉这一段，只跑上面的 my-world）
+  # 可选：Beszel Hub 本体（已有 Hub 就删掉这一段）
   # beszel:
   #   image: henrygd/beszel
   #   container_name: beszel
   #   restart: unless-stopped
   #   ports:
-  #     - "8090:8090"
+  #     - "127.0.0.1:8090:8090"
   #   volumes:
   #     - ./beszel_data:/beszel_data

@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="My World for Beszel · 家庭设备状态">
+<meta name="description" content="Smart Device Panel · 智能设备管理面板 · 家庭设备状态">
 <meta name="color-scheme" content="dark light">
 <script>/* 首帧模式判定，避免闪烁：URL 参数 > 手动记忆 > 系统偏好（站点设置加载后由 app.js 校正） */
 try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem("my-world-beszel:mode");document.documentElement.dataset.mode=(m==="light"||m==="dark")?m:(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){}</script>
-<title>My World · 家</title>
+<title>Smart Device Panel · 智能设备管理面板</title>
 <link rel="icon" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="assets/app.css?v=0.2.0">
+<link rel="stylesheet" href="assets/app.css?v=0.3.0">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grain"></span></div>
@@ -18,7 +18,7 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
 <header class="topbar glass">
   <a class="brand" href="/" aria-label="返回首页">
     <img class="brand-logo" src="favicon.svg" alt="" width="34" height="34">
-    <span class="brand-text"><strong id="siteName">My World · 家</strong><small id="siteSub">Beszel 家庭设备</small></span>
+    <span class="brand-text"><strong id="siteName">Smart Device Panel · 智能设备管理面板</strong><small id="siteSub">Beszel 家庭设备</small></span>
   </a>
   <div class="top-actions">
     <span id="connBadge" class="conn" role="status"><span class="dot dot-wait" aria-hidden="true"></span><span id="connText">连接中</span></span>
@@ -27,6 +27,7 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
       <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
     </button>
     <button id="loginBtn" class="admin-link" type="button">登录 Beszel</button>
+    <button id="accountBtn" class="admin-link" type="button" hidden>账号</button>
   </div>
 </header>
 
@@ -102,7 +103,7 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
 
   <footer class="footer">
     <span id="footerText"></span>
-    <span>Powered by <a href="https://beszel.dev" rel="noopener noreferrer" target="_blank">Beszel</a> · My World · 液体玻璃我的家</span>
+    <span>Powered by <a href="https://beszel.dev" rel="noopener noreferrer" target="_blank">Beszel</a> · Smart Device Panel · 智能设备管理面板</span>
   </footer>
 </main>
 
@@ -163,7 +164,27 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
     <button id="logoutBtn" class="mini-btn" type="button" hidden>退出登录（回到演示模式）</button>
   </form>
 </dialog>
-<script src="config.js?v=0.2.0"></script>
-<script src="assets/app.js?v=0.2.0" defer></script>
+<dialog id="account" class="detail glass login-dialog" aria-labelledby="accountTitle">
+  <div class="detail-head">
+    <div class="detail-title-box">
+      <h2 id="accountTitle">主题账号</h2>
+      <p class="muted">修改打开主题用的账号密码（与 Beszel 账号相互独立）。</p>
+    </div>
+    <button id="accountClose" class="icon-btn" type="button" aria-label="关闭账号设置">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+    </button>
+  </div>
+  <form id="accountForm" class="login-form">
+    <label>账号<input id="accountUser" type="text" autocomplete="username"></label>
+    <label>当前密码<input id="accountCurrent" type="password" autocomplete="current-password" required></label>
+    <label>新密码（不改留空）<input id="accountPassword" type="password" autocomplete="new-password"></label>
+    <p id="accountError" class="bad-text" role="alert" hidden></p>
+    <p id="accountOk" class="muted" hidden>已保存。</p>
+    <button class="login-submit" type="submit">保存修改</button>
+    <button id="accountLogout" class="mini-btn" type="button">退出主题登录</button>
+  </form>
+</dialog>
+<script src="config.js?v=0.3.0"></script>
+<script src="assets/app.js?v=0.3.0" defer></script>
 </body>
 </html>

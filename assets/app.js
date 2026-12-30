@@ -1,5 +1,5 @@
 "use strict";
-/* My World for Beszel · 液体玻璃我的家 —— 原生 JS，零依赖。
+/* Smart Device Panel · 智能设备管理面板（Beszel 家庭探针） —— 原生 JS，零依赖。
    独立静态前端，读 Beszel Hub 的 PocketBase API 展示家庭设备：
      POST /api/collections/users/auth-with-password   Beszel 账号登录拿 token
      GET  /api/collections/systems/records            设备列表 + info 实时指标
@@ -26,7 +26,7 @@ const state = {
 };
 const $ = (id) => document.getElementById(id);
 const els = {};
-["siteName","siteSub","connBadge","connText","demoBanner","notice","errorBar","errorText","retryBtn","loginBtn",
+["siteName","siteSub","connBadge","connText","demoBanner","notice","errorBar","errorText","retryBtn","loginBtn","accountBtn","account","accountClose","accountForm","accountUser","accountCurrent","accountPassword","accountError","accountOk","accountLogout",
  "panels","topoTag","topoStage","topoFoot","locPanel","locTitle","locTag","locStage","locFoot",
  "trafficTag","trafficStage","trafficFoot","statusTag","statusStage","statusFoot","modeBtn","search","sort","catBar","catDims","catOptions","catSelected","resultMeta","grid","empty","emptyTitle","emptyText","footerText",
  "locSettingsBtn","panelSettings","panelSettingsClose","panelSourceList","panelIncludeList","panelTitleInput","panelSettingsSave","panelSettingsReset",
@@ -201,6 +201,51 @@ async function beszelLogin(email, password) {
 }
 const GB = 1024 ** 3;
 const osName = (v) => ({ 0: "Linux", 1: "macOS", 2: "Windows", 3: "FreeBSD" })[v] || str(v);
+/* 访问设备地址：界面设置(localStorage) > config devices.url / 演示预设 */
+function normalizeUrl(v) {
+  let u = str(v).trim();
+  if (!u) return "";
+  if (!/^https?:\/\//i.test(u)) u = "http://" + u;
+  try { const x = new URL(u); return (x.protocol === "http:" || x.protocol === "https:") ? x.href : ""; }
+  catch { return ""; }
+}
+function accessUrls() {
+  try { return JSON.parse(localStorage.getItem(SHORT + ":accessUrls") || "{}") || {}; } catch { return {}; }
+}
+function deviceUrl(n) {
+  const saved = accessUrls()[str(n.name)];
+  if (saved != null) return normalizeUrl(saved);
+  return normalizeUrl(n.url);
+}
+/* 设置同步到主题服务端（跨浏览器）；静态部署无服务端时静默跳过 */
+let serverAccount = null;
+async function syncSettingsFromServer() {
+  try {
+    const r = await fetch("/api/settings", { headers: { accept: "application/json" } });
+    if (!r.ok) return;
+    const st = await r.json();
+    if (st.accessUrls) localStorage.setItem(SHORT + ":accessUrls", JSON.stringify(st.accessUrls));
+    if (st.panel) localStorage.setItem(SHORT + ":panel", JSON.stringify(st.panel));
+    render();
+  } catch { /* 静态模式 */ }
+}
+function pushSettingsToServer(patch) {
+  fetch("/api/settings", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify(patch) }).catch(() => {});
+}
+async function initAccount() {
+  try {
+    const r = await fetch("/api/auth/status", { headers: { accept: "application/json" } });
+    if (!r.ok) return;
+    const st = await r.json();
+    if (st.username) {
+      serverAccount = st.username;
+      els.accountBtn.hidden = false;
+      els.accountBtn.textContent = "账号 · " + st.username;
+      els.accountUser.value = st.username;
+    }
+  } catch { /* 静态模式无主题账号 */ }
+}
 function autoGroup(sys, info, details) {
   const name = (str(sys.name) + " " + str(details?.hostname)).toLowerCase();
   if (/fnos|飞牛|ugreen|绿联|dxp|nas|synology|群晖|qnap/.test(name)) return "NAS";
@@ -254,7 +299,8 @@ function mapBeszelSystem(sys, details, latestStats, containerCount) {
     online,
     offline_ago: !online && Number.isFinite(updatedMs) ? Math.max(0, (Date.now() - updatedMs) / 1000) : null,
     agent_version: str(info.v),
-    remark: "",
+    url: str(over.url),
+    remark: str(over.remark),
     month_rx: 0, month_tx: 0, day_rx: 0, day_tx: 0,
     total_rx: totalRx, total_tx: totalTx,
     metrics,
@@ -953,6 +999,14 @@ function nodeCard(n) {
   const cpuInfo = [str(n.cpu_name).replace(/\((R|TM)\)/gi, "").trim(), num(n.cpu_cores) ? n.cpu_cores + " 核" : ""].filter(Boolean).join(" · ");
   if (cpuInfo) foot.append(el("span", "", cpuInfo));
   if (!n.online) foot.append(el("span", "bad-text", offlineLabel(n)));
+  const url = deviceUrl(n);
+  if (url) {
+    const a = el("a", "access-btn", "访问设备 ↗");
+    a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.title = url;
+    a.addEventListener("click", (e) => e.stopPropagation());
+    foot.append(a);
+  }
   if (foot.childNodes.length) card.append(foot);
   card.addEventListener("click", () => openDetail(n.id));
   return card;
@@ -960,7 +1014,7 @@ function nodeCard(n) {
 function render() {
   applyMode();
   document.documentElement.dataset.accent = ["aurora","emerald","violet","amber","rose"].includes(state.config.accent) ? state.config.accent : "aurora";
-  const site = str(CFG.siteName) || "My World · 家";
+  const site = str(CFG.siteName) || "Smart Device Panel · 智能设备管理面板";
   els.siteName.textContent = site;
   document.title = site;
   els.siteSub.textContent = DEMO ? "演示模式" : (str(CFG.siteSub) || "Beszel 家庭设备");
@@ -1148,6 +1202,31 @@ function openDetail(id) {
   els.detailTitle.textContent = str(n.name) || "设备详情";
   els.detailSub.textContent = [locationLabel(locationOf(n)), str(n.group), n.online ? "在线" : offlineLabel(n)].filter(Boolean).join("  ·  ");
   els.detailBody.replaceChildren(detailCells(n));
+  const acc = el("div", "access-row");
+  acc.append(el("span", "lbl", "访问地址"));
+  const accInput = el("input", "access-input");
+  accInput.type = "url"; accInput.placeholder = "如 192.168.1.10:5666（留空则无访问按钮）";
+  accInput.value = deviceUrl(n);
+  const accSave = el("button", "chip", "保存");
+  accSave.type = "button";
+  const accOpen = el("button", "chip", "访问设备 ↗");
+  accOpen.type = "button";
+  accOpen.hidden = !deviceUrl(n);
+  accOpen.addEventListener("click", () => { const u = normalizeUrl(accInput.value); if (u) window.open(u, "_blank", "noopener"); });
+  accSave.addEventListener("click", () => {
+    const raw = accInput.value.trim();
+    const u = normalizeUrl(raw);
+    if (raw && !u) { accInput.focus(); accInput.setCustomValidity("请输入有效的 http/https 地址"); accInput.reportValidity(); return; }
+    accInput.setCustomValidity("");
+    const map = accessUrls();
+    if (u) map[str(n.name)] = u; else delete map[str(n.name)];
+    localStorage.setItem(SHORT + ":accessUrls", JSON.stringify(map)); pushSettingsToServer({ accessUrls: map });
+    accInput.value = u;
+    accOpen.hidden = !u;
+    render();
+  });
+  acc.append(accInput, accSave, accOpen);
+  els.detailBody.append(acc);
   const range = el("div", "range-row");
   range.append(el("span", "lbl", "历史范围"));
   for (const w of historyWindows()) {
@@ -1191,17 +1270,17 @@ function demoDevice(id, name, group, os, kernel, arch, cpuName, cores, memGiB, d
 function demoFleet() {
   return [
     demoDevice("demo-fnnas", "飞牛 NAS", "NAS", "fnOS", "6.12.18", "x86_64", "Intel N100", 4, 16, 12000, 1,
-      { categories: ["设备种类/NAS", "设备位置/家里/客厅", "连接方式/有线"], containers: 14, temp: 42, remark: "Hub 与影音库" }),
+      { categories: ["设备种类/NAS", "设备位置/家里/客厅", "连接方式/有线"], containers: 14, temp: 42, remark: "Hub 与影音库", url: "http://192.168.1.10:5666" }),
     demoDevice("demo-dxp", "绿联 DXP4800", "NAS", "UGOS Pro", "6.1.0", "x86_64", "Intel N100", 4, 8, 8000, 2,
-      { categories: ["设备种类/NAS", "设备位置/家里/地下室", "连接方式/有线"], containers: 6, temp: 45 }),
+      { categories: ["设备种类/NAS", "设备位置/家里/地下室", "连接方式/有线"], containers: 6, temp: 45, url: "http://192.168.1.11:9999" }),
     demoDevice("demo-win", "Windows 台式机", "电脑", "Windows 11", "10.0.26100", "x86_64", "AMD Ryzen 7 7800X3D", 8, 32, 2000, 3,
       { categories: ["设备种类/电脑", "设备位置/家里/书房", "连接方式/有线"], temp: 58 }),
     demoDevice("demo-mac", "MacBook Pro", "电脑", "macOS 15", "24.2.0", "arm64", "Apple M3 Pro", 11, 18, 512, 4,
       { categories: ["设备种类/电脑", "设备位置/家里/书房", "连接方式/无线"], temp: 51 }),
     demoDevice("demo-debian", "Debian 服务器", "服务器", "Debian 12", "6.1.0-28", "x86_64", "Intel i5-12400", 6, 32, 4000, 5,
-      { categories: ["设备种类/服务器", "设备位置/单位/办公室", "连接方式/有线"], containers: 22, temp: 47, remark: "单位服务都在这" }),
+      { categories: ["设备种类/服务器", "设备位置/单位/办公室", "连接方式/有线"], containers: 22, temp: 47, remark: "单位服务都在这", url: "http://192.168.2.10:9090" }),
     demoDevice("demo-openwrt", "OpenWrt 路由器", "网络", "OpenWrt 24.10", "6.6.73", "aarch64", "MediaTek MT7986", 4, 1, 8, 6,
-      { categories: ["设备种类/网络", "设备位置/家里/弱电箱", "连接方式/有线"], temp: 55 }),
+      { categories: ["设备种类/网络", "设备位置/家里/弱电箱", "连接方式/有线"], temp: 55, url: "http://192.168.1.1" }),
     demoDevice("demo-old", "旧笔记本（离线示例）", "电脑", "Windows 10", "10.0.19045", "x86_64", "Intel i5-8265U", 4, 8, 256, 7,
       { categories: ["设备种类/电脑", "设备位置/其他", "连接方式/无线"], online: false, metrics: null, offline_ago: 5400 }),
   ];
@@ -1435,16 +1514,19 @@ els.panelSettingsClose.addEventListener("click", () => els.panelSettings.close()
 els.panelSettings.addEventListener("click", (e) => { if (e.target === els.panelSettings) els.panelSettings.close(); });
 els.panelSettingsSave.addEventListener("click", () => {
   const title = els.panelTitleInput.value.trim();
-  localStorage.setItem(SHORT + ":panel", JSON.stringify({
+  const panelSaved = {
     source: panelDraft.source,
     include: panelDraft.include && panelDraft.include.length ? panelDraft.include : null,
     title: title || undefined,
-  }));
+  };
+  localStorage.setItem(SHORT + ":panel", JSON.stringify(panelSaved));
+  pushSettingsToServer({ panel: panelSaved });
   els.panelSettings.close();
   render();
 });
 els.panelSettingsReset.addEventListener("click", () => {
   localStorage.removeItem(SHORT + ":panel");
+  pushSettingsToServer({ panel: null });
   const cfg = (CFG.locationPanel && typeof CFG.locationPanel === "object") ? CFG.locationPanel : {};
   panelDraft = {
     source: normPath(cfg.source || "设备位置"),
@@ -1453,6 +1535,39 @@ els.panelSettingsReset.addEventListener("click", () => {
   };
   renderPanelSettings();
   render();
+});
+
+/* ---------- 主题账号（服务端版） ---------- */
+els.accountBtn.addEventListener("click", () => {
+  els.accountError.hidden = true; els.accountOk.hidden = true;
+  els.accountCurrent.value = ""; els.accountPassword.value = "";
+  if (!els.account.open) els.account.showModal();
+});
+els.accountClose.addEventListener("click", () => els.account.close());
+els.account.addEventListener("click", (e) => { if (e.target === els.account) els.account.close(); });
+els.accountLogout.addEventListener("click", async () => {
+  await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+  location.href = "/";
+});
+els.accountForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  els.accountError.hidden = true; els.accountOk.hidden = true;
+  const r = await fetch("/api/auth/change", { method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: els.accountUser.value.trim(),
+      currentPassword: els.accountCurrent.value, password: els.accountPassword.value }) })
+    .catch(() => null);
+  if (r && r.ok) {
+    const d = await r.json().catch(() => ({}));
+    serverAccount = d.username || serverAccount;
+    els.accountBtn.textContent = "账号 · " + serverAccount;
+    els.accountOk.hidden = false;
+    els.accountCurrent.value = ""; els.accountPassword.value = "";
+  } else {
+    const d = r ? await r.json().catch(() => ({})) : {};
+    els.accountError.textContent = d.error || "保存失败";
+    els.accountError.hidden = false;
+  }
 });
 
 /* ---------- 启动 ---------- */
@@ -1465,6 +1580,8 @@ els.panelSettingsReset.addEventListener("click", () => {
     }
   }
   render();
+  initAccount();
+  syncSettingsFromServer();
   startLive();
   const openId = params.get("node");
   if (openId) openDetail(openId);
