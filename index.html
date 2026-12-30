@@ -10,7 +10,7 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
 <title>My World · 家</title>
 <link rel="icon" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="assets/app.css?v=0.2.0">
+<link rel="stylesheet" href="assets/app.css?v=0.1.1">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grain"></span></div>
@@ -44,10 +44,10 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
       <div id="topoStage" class="panel-stage"></div>
       <div id="topoFoot" class="panel-foot"></div>
     </article>
-    <article class="panel glass" aria-label="房间分布">
-      <div class="panel-head"><h2>🏠 房间分布</h2><span id="roomTag" class="panel-tag"></span></div>
-      <div id="roomStage" class="panel-stage"></div>
-      <div id="roomFoot" class="panel-foot"></div>
+    <article class="panel glass" aria-label="位置分布">
+      <div class="panel-head"><h2>📍 位置分布</h2><span id="locTag" class="panel-tag"></span></div>
+      <div id="locStage" class="panel-stage"></div>
+      <div id="locFoot" class="panel-foot"></div>
     </article>
     <article class="panel glass" aria-label="实时流量">
       <div class="panel-head"><h2>📈 实时流量</h2><span id="trafficTag" class="panel-tag"></span></div>
@@ -88,7 +88,7 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
 
   <div id="filterRow" class="filter-row" hidden>
     <nav id="groups" class="groups" aria-label="设备分组" hidden></nav>
-    <nav id="continents" class="continents" aria-label="位置筛选" hidden></nav>
+    <nav id="locations" class="locations" aria-label="位置分类" hidden></nav>
   </div>
 
   <p id="resultMeta" class="result-meta" role="status"></p>
@@ -137,7 +137,7 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
     <button id="logoutBtn" class="mini-btn" type="button" hidden>退出登录（回到演示模式）</button>
   </form>
 </dialog>
-<script src="config.js?v=0.2.0"></script>
-<script src="assets/app.js?v=0.2.0" defer></script>
+<script src="config.js?v=0.1.1"></script>
+<script src="assets/app.js?v=0.1.1" defer></script>
 </body>
 </html>
