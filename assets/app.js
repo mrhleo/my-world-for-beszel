@@ -74,7 +74,14 @@ function offlineShort(node) {
   return "离线 " + Math.max(1, Math.floor(sec / 60)) + " 分钟";
 }
 function locationOf(node) { return str(node.location) || "未分类"; }
-/* 位置排序：config.locations 顺序优先，其余按出现顺序，「未分类」最后 */
+/* 位置显示名：config.locationLabels 可把自由文本映射成好看的名字
+   （如 home→家里、office→单位）；不配则原样显示。内部筛选仍用原始值。 */
+function locationLabel(loc) {
+  const labels = CFG.locationLabels && typeof CFG.locationLabels === "object" ? CFG.locationLabels : {};
+  return str(labels[loc]) || loc;
+}
+/* 位置排序：config.locations（可选）仅定顺序，位置集合完全由设备
+   实际 location 值自动收集；其余按出现顺序，「未分类」最后 */
 function sortLocations(list) {
   const configured = Array.isArray(CFG.locations) ? CFG.locations.map(str).filter(Boolean) : [];
   return [...configured.filter((l) => list.includes(l)),
@@ -406,8 +413,9 @@ function renderTopology(st) {
 }
 
 function renderLocations(st) {
-  /* 位置分区：config.locations 定顺序（如 家里/单位/其他），
-     有设备的位置才显示，未配置位置的设备落「未分类」区。 */
+  /* 位置分区全自定义：分区从设备实际 location 值自动收集生成，
+     有什么位置显示什么；config.locations 可选、仅用于排序；
+     只有一个位置时单区铺满，未标 location 的设备落「未分类」区。 */
   const present = [...new Set(st.nodes.map(locationOf))];
   const locations = sortLocations(present);
   if (!locations.length) locations.push("未分类");
@@ -415,7 +423,7 @@ function renderLocations(st) {
   const offLocs = [...new Set(st.offline.map(locationOf))];
   els.locFoot.replaceChildren(
     el("span", "", "设备按位置分布"),
-    el("span", "", st.offline.length ? offLocs.join("、") + " " + st.offline.length + " 台离线" : "全部在线"),
+    el("span", "", st.offline.length ? offLocs.map(locationLabel).join("、") + " " + st.offline.length + " 台离线" : "全部在线"),
   );
   const W = 300, H = 272, gap = 6;
   const cols = locations.length === 1 ? 1 : locations.length <= 4 ? 2 : 3;
@@ -435,7 +443,7 @@ function renderLocations(st) {
   for (const { loc, x, y, w, h } of cells) {
     const devs = st.nodes.filter((n) => locationOf(n) === loc);
     svg.append(svgEl("rect", { x, y, width: w, height: h, rx: 12, class: "loc-box" }),
-      svgEl("text", { x: x + 11, y: y + 21, class: "loc-name" }, loc),
+      svgEl("text", { x: x + 11, y: y + 21, class: "loc-name" }, locationLabel(loc)),
       svgEl("text", { x: x + w - 11, y: y + 21, class: "node-sub loc-count" },
         devs.filter((n) => n.online).length + "/" + devs.length + " 在线"));
     const twoCol = devs.length > 3 && w > 180;
@@ -599,15 +607,17 @@ function renderFilters() {
       return b;
     }));
   }
-  /* 右：位置自动分类（靠右对齐）。有设备的位置才显示并带台数，
-     显示与台数基于全部设备；点选过滤、再点取消。 */
+  /* 右：位置自动分类（靠右对齐）。分类从设备实际 location 值自动
+     收集，有设备的位置才显示并带台数；点选过滤、再点取消。
+     只有一个位置时（如临时全在家里）筛选无意义，整组 chips 隐藏，
+     位置信息由「位置分布」面板单区呈现，避免「全部位置/家里」冗余。 */
   const locs = sortLocations([...new Set(nodes.map(locationOf))]);
   const counts = new Map(locs.map((l) => [l, nodes.filter((n) => locationOf(n) === l).length]));
-  els.locations.hidden = locs.length === 0;
-  if (!locs.length || (state.location !== null && !locs.includes(state.location))) state.location = null;
-  if (locs.length) {
+  els.locations.hidden = locs.length <= 1;
+  if (locs.length <= 1 || (state.location !== null && !locs.includes(state.location))) state.location = null;
+  if (locs.length > 1) {
     const items = [{ value: null, label: "全部位置", count: nodes.length },
-      ...locs.map((l) => ({ value: l, label: l, count: counts.get(l) }))];
+      ...locs.map((l) => ({ value: l, label: locationLabel(l), count: counts.get(l) }))];
     els.locations.replaceChildren(...items.map((i) => {
       const on = state.location === i.value;
       const b = el("button", "chip location-chip" + (on ? " is-on" : ""));
@@ -629,7 +639,7 @@ function visibleNodes() {
   if (state.status === "online") nodes = nodes.filter((n) => n.online);
   if (state.status === "offline") nodes = nodes.filter((n) => !n.online);
   const q = state.search.trim().toLowerCase();
-  if (q) nodes = nodes.filter((n) => [n.name, n.group, locationOf(n), n.os, n.arch, n.cpu_name, n.remark]
+  if (q) nodes = nodes.filter((n) => [n.name, n.group, locationOf(n), locationLabel(locationOf(n)), n.os, n.arch, n.cpu_name, n.remark]
     .map(str).join(" ").toLowerCase().includes(q));
   const m = (n) => n.metrics;
   const by = {
@@ -670,7 +680,7 @@ function nodeCard(n) {
   top.append(el("span", "status-dot " + (n.online ? "on" : "off")));
   const titleBox = el("div");
   titleBox.append(el("div", "card-name", str(n.name) || "未命名设备"));
-  const sub = [locationOf(n), str(n.group), [str(n.os), str(n.arch)].filter(Boolean).join(" · ")].filter(Boolean).join("  ·  ");
+  const sub = [locationLabel(locationOf(n)), str(n.group), [str(n.os), str(n.arch)].filter(Boolean).join(" · ")].filter(Boolean).join("  ·  ");
   if (sub) titleBox.append(el("div", "card-sub", sub));
   top.append(titleBox, el("span", "badge " + (n.online ? "badge-on" : "badge-off"), n.online ? (m ? "在线" : "连接中") : "离线"));
   card.append(top);
@@ -735,7 +745,7 @@ function render() {
   if (focusedId) els.grid.querySelector('[data-node-id="' + CSS.escape(focusedId) + '"]')?.focus({ preventScroll: true });
   els.resultMeta.textContent = "共 " + state.nodes.length + " 台 · 当前显示 " + nodes.length + " 台"
     + (state.group === null ? "" : " · 分组「" + (state.group || "未分组") + "」")
-    + (state.location === null ? "" : " · 位置「" + state.location + "」");
+    + (state.location === null ? "" : " · 位置「" + locationLabel(state.location) + "」");
   els.empty.hidden = nodes.length > 0;
   if (!nodes.length) {
     if (!state.nodes.length) { els.emptyTitle.textContent = "暂无设备"; els.emptyText.textContent = "Beszel 里还没有设备，或当前账号没有被分享任何设备。在 Beszel 后台添加 Agent 后，这里会自动出现。"; }
@@ -833,7 +843,7 @@ function detailCells(n) {
   const cells = [];
   const add = (k, v) => { if (v !== "" && v != null) cells.push([k, v]); };
   add("状态", n.online ? (m ? "在线" : "已连接，等待上报") : offlineLabel(n));
-  add("位置", locationOf(n));
+  add("位置", locationLabel(locationOf(n)));
   add("分组", str(n.group));
   add("系统", [str(n.os), str(n.arch)].filter(Boolean).join(" · "));
   add("内核", str(n.kernel));
@@ -897,7 +907,7 @@ function openDetail(id) {
   if (!n) return;
   state.detailId = n.id;
   els.detailTitle.textContent = str(n.name) || "设备详情";
-  els.detailSub.textContent = [locationOf(n), str(n.group), n.online ? "在线" : offlineLabel(n)].filter(Boolean).join("  ·  ");
+  els.detailSub.textContent = [locationLabel(locationOf(n)), str(n.group), n.online ? "在线" : offlineLabel(n)].filter(Boolean).join("  ·  ");
   els.detailBody.replaceChildren(detailCells(n));
   const range = el("div", "range-row");
   range.append(el("span", "lbl", "历史范围"));
