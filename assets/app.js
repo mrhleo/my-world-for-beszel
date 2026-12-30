@@ -15,7 +15,7 @@ const DEFAULTS = {
   footer: CFG.footer || "",
 };
 const params = new URLSearchParams(location.search);
-const BESZEL_URL = String(CFG.beszelUrl || "").replace(/\/+$/, "");
+let BESZEL_URL = String(localStorage.getItem(SHORT + ":beszelUrl") || CFG.beszelUrl || "").replace(/\/+$/, "");
 let DEMO = params.get("demo") === "1" || !BESZEL_URL || !localStorage.getItem(SHORT + ":token");
 
 const state = {
@@ -26,7 +26,7 @@ const state = {
 };
 const $ = (id) => document.getElementById(id);
 const els = {};
-["siteName","siteSub","connBadge","connText","demoBanner","notice","errorBar","errorText","retryBtn","loginBtn","accountBtn","account","accountClose","accountForm","accountUser","accountCurrent","accountPassword","accountError","accountOk","accountLogout",
+["siteName","siteSub","connBadge","connText","demoBanner","notice","errorBar","errorText","retryBtn","loginBtn","accountBtn","account","accountClose","accountForm","accountUser","accountCurrent","accountPassword","accountError","accountOk","accountLogout","accountBeszelUrl","accountBeszelSave",
  "panels","topoTag","topoStage","topoFoot","locPanel","locTitle","locTag","locStage","locFoot",
  "trafficTag","trafficStage","trafficFoot","statusTag","statusStage","statusFoot","modeBtn","search","sort","catBar","catDims","catOptions","catSelected","resultMeta","grid","empty","emptyTitle","emptyText","footerText",
  "locSettingsBtn","panelSettings","panelSettingsClose","panelSourceList","panelIncludeList","panelTitleInput","panelSettingsSave","panelSettingsReset",
@@ -224,6 +224,12 @@ async function syncSettingsFromServer() {
     const r = await fetch("/api/settings", { headers: { accept: "application/json" } });
     if (!r.ok) return;
     const st = await r.json();
+    if (typeof st.beszelUrl === "string" && st.beszelUrl) {
+      BESZEL_URL = st.beszelUrl.replace(/\/+$/, "");
+      localStorage.setItem(SHORT + ":beszelUrl", BESZEL_URL);
+      if (els.accountBeszelUrl) els.accountBeszelUrl.value = BESZEL_URL;
+      DEMO = params.get("demo") === "1" || !BESZEL_URL || !localStorage.getItem(SHORT + ":token");
+    }
     if (st.accessUrls) localStorage.setItem(SHORT + ":accessUrls", JSON.stringify(st.accessUrls));
     if (st.panel) localStorage.setItem(SHORT + ":panel", JSON.stringify(st.panel));
     render();
@@ -1379,7 +1385,7 @@ function updateLoginBtn() {
 }
 function openLogin() {
   if (!BESZEL_URL) {
-    showError("尚未配置 Beszel Hub 地址：请在 config.js 里填写 beszelUrl 后刷新。当前为演示模式。");
+    showError("尚未配置 Beszel Hub 地址：点顶栏「账号」填写 Beszel 地址，或在 config.js 里填写 beszelUrl。当前为演示模式。");
     return;
   }
   els.loginError.hidden = true;
@@ -1540,11 +1546,22 @@ els.panelSettingsReset.addEventListener("click", () => {
 /* ---------- 主题账号（服务端版） ---------- */
 els.accountBtn.addEventListener("click", () => {
   els.accountError.hidden = true; els.accountOk.hidden = true;
+  els.accountBeszelUrl.value = BESZEL_URL;
   els.accountCurrent.value = ""; els.accountPassword.value = "";
   if (!els.account.open) els.account.showModal();
 });
 els.accountClose.addEventListener("click", () => els.account.close());
 els.account.addEventListener("click", (e) => { if (e.target === els.account) els.account.close(); });
+els.accountBeszelSave.addEventListener("click", () => {
+  const v = els.accountBeszelUrl.value.trim().replace(/\/+$/, "");
+  BESZEL_URL = v;
+  if (v) localStorage.setItem(SHORT + ":beszelUrl", v);
+  else localStorage.removeItem(SHORT + ":beszelUrl");
+  pushSettingsToServer({ beszelUrl: v });
+  DEMO = params.get("demo") === "1" || !BESZEL_URL || !localStorage.getItem(SHORT + ":token");
+  els.accountOk.textContent = "Beszel 地址已保存，刷新后生效。";
+  els.accountOk.hidden = false;
+});
 els.accountLogout.addEventListener("click", async () => {
   await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
   location.href = "/";
