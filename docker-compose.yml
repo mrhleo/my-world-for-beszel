@@ -6,7 +6,7 @@
 services:
   my-world:
     build: .
-    image: my-world-beszel:latest
+    image: smart-device-panel:latest
     container_name: my-world-beszel
     restart: unless-stopped
     ports:

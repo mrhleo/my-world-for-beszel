@@ -26,7 +26,7 @@ const state = {
 };
 const $ = (id) => document.getElementById(id);
 const els = {};
-["siteName","siteSub","connBadge","connText","demoBanner","notice","errorBar","errorText","retryBtn","loginBtn","accountBtn","account","accountClose","accountForm","accountUser","accountCurrent","accountPassword","accountError","accountOk","accountLogout","accountBeszelUrl","accountBeszelSave",
+["siteName","siteSub","connBadge","connText","demoBanner","notice","errorBar","errorText","retryBtn","loginBtn","accountBtn","wizard","wzInput","wzInputLabel","wzMsg","wzTest","wzSave","wzSkip","account","accountClose","accountForm","accountUser","accountCurrent","accountPassword","accountError","accountOk","accountLogout","accountBeszelUrl","accountBeszelSave",
  "panels","topoTag","topoStage","topoFoot","locPanel","locTitle","locTag","locStage","locFoot",
  "trafficTag","trafficStage","trafficFoot","statusTag","statusStage","statusFoot","modeBtn","search","sort","catBar","catDims","catOptions","catSelected","resultMeta","grid","empty","emptyTitle","emptyText","footerText",
  "locSettingsBtn","panelSettings","panelSettingsClose","panelSourceList","panelIncludeList","panelTitleInput","panelSettingsSave","panelSettingsReset",
@@ -1598,7 +1598,11 @@ els.accountForm.addEventListener("submit", async (e) => {
   }
   render();
   initAccount();
-  syncSettingsFromServer();
+  syncSettingsFromServer().then(() => {
+    if (!BESZEL_URL && params.get("demo") !== "1" && !sessionStorage.getItem(SHORT + ":wzSkip")) {
+      try { els.wizard.showModal(); } catch { /* ignore */ }
+    }
+  });
   startLive();
   const openId = params.get("node");
   if (openId) openDetail(openId);

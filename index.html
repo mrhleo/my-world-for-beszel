@@ -10,7 +10,7 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
 <title>Smart Device Panel · 智能设备管理面板</title>
 <link rel="icon" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="assets/app.css?v=0.3.2">
+<link rel="stylesheet" href="assets/app.css?v=0.4.0">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grain"></span></div>
@@ -146,6 +146,25 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
   </div>
 </dialog>
 
+<dialog id="wizard" class="detail glass login-dialog" aria-labelledby="wizardTitle">
+  <div class="detail-head">
+    <div class="detail-title-box">
+      <h2 id="wizardTitle">连接你的 Beszel</h2>
+      <p class="muted">三步完成：选 Beszel 装在哪 → 测试连接 → 登录 Beszel。不用改任何配置文件。</p>
+    </div>
+  </div>
+  <div class="login-form">
+    <label><input type="radio" name="wzMode" value="same" checked> 和本面板装在同一台服务器（推荐，已配反代）</label>
+    <label><input type="radio" name="wzMode" value="domain"> Beszel 有自己的域名</label>
+    <label><input type="radio" name="wzMode" value="lan"> Beszel 在局域网里（家里 NAS 等）</label>
+    <label id="wzInputLabel">反代路径<input id="wzInput" type="text" value="/beszel"></label>
+    <p id="wzMsg" class="muted" role="status"></p>
+    <button id="wzTest" class="login-submit" type="button">测试连接</button>
+    <button id="wzSave" class="login-submit" type="button" hidden>保存并登录 Beszel</button>
+    <button id="wzSkip" class="mini-btn" type="button">先看演示数据</button>
+  </div>
+</dialog>
+
 <dialog id="login" class="detail glass login-dialog" aria-labelledby="loginTitle">
   <div class="detail-head">
     <div class="detail-title-box">
@@ -186,7 +205,7 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
     <button id="accountLogout" class="mini-btn" type="button">退出主题登录</button>
   </form>
 </dialog>
-<script src="config.js?v=0.3.2"></script>
-<script src="assets/app.js?v=0.3.2" defer></script>
+<script src="config.js?v=0.4.0"></script>
+<script src="assets/app.js?v=0.4.0" defer></script>
 </body>
 </html>
