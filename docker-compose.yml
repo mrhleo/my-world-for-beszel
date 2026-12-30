@@ -1,7 +1,8 @@
 # Smart Device Panel · 智能设备管理面板 服务端版（带主题账号密码，设置跨浏览器同步）
 # 用法：改好 config.js 里的 beszelUrl 后 docker compose up -d
 # 局域网/反代域名打开 http://NAS或VPS的IP:8088，首次打开设置管理员账号密码。
-# 安全：建议经 1Panel 反代走 HTTPS 域名；不要把 Beszel 8090 裸奔公网。
+# 安全：主题与 Beszel 都只监听 127.0.0.1，公网只能经 1Panel 反代的 HTTPS 域名访问；
+# 首次打开是设置管理员账号，务必部署后立刻用域名打开设置好。
 services:
   my-world:
     build: .
@@ -9,7 +10,7 @@ services:
     container_name: my-world-beszel
     restart: unless-stopped
     ports:
-      - "8088:8088"
+      - "127.0.0.1:8088:8088"  # 只监听本机，公网经 1Panel 反代域名访问
     volumes:
       - ./data:/data
       - ./config.js:/app/config.js:ro

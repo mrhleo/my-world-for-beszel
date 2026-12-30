@@ -1,4 +1,4 @@
-# Smart Device Panel · 智能设备管理面板（Beszel 家庭探针 v0.3.0）
+# Smart Device Panel · 智能设备管理面板（Beszel 家庭探针 v0.3.1）
 
 把极简探针主题 **My World · 液体玻璃我的地球** 复用到 [Beszel](https://beszel.dev)：
 独立静态前端（原生 HTML/CSS/JS，零构建），部署在 NAS 上与 Beszel Hub 并存，
@@ -172,7 +172,7 @@ Beszel 字段是压缩短键，适配层全部容错（缺失只显示 —）：
 设备卡片右下角「访问设备」打开预设网页地址（如 NAS/路由器管理页）。预设方式：`config.js` 的 `devices.<系统名>.url`，或在设备详情里填「访问地址」保存（本机 localStorage，优先于 config，清空恢复）。只填 `IP:端口` 会自动补 `http://`；无地址的设备不显示按钮。
 
 
-## 服务端版账号（v0.3.0）
+## 服务端版账号（v0.3.1）
 
 主题自带小型服务端（Python 标准库，零依赖，镜像约 20MB、内存约 15MB）：
 首次打开设置管理员账号密码，之后必须登录才能看主题，访客只看到登录页；
@@ -180,3 +180,20 @@ Beszel 字段是压缩短键，适配层全部容错（缺失只显示 —）：
 `data/my-world.json`，换浏览器登录自动同步。忘密处理：停容器后删除
 `data/my-world.json` 里的 user（或整个文件，会连设置一起清）再启动重新设置。
 主题账号与 Beszel 账号相互独立：先登录主题，再登录 Beszel 看真实数据。
+
+
+## 1Panel + 反代部署（公网 VPS 推荐）
+
+主题与 Beszel 都只监听本机，公网只能走 HTTPS 域名：
+
+1. Beszel（1Panel 应用商店安装）：**不勾选**「允许外部 IP 地址访问」，8090 只绑 127.0.0.1。
+2. 本主题：解压后改 `config.js` 的 `beszelUrl: "/beszel"`，`docker compose up -d`
+   （compose 已把 8088 绑为 `127.0.0.1:8088`）。
+3. 1Panel 新建网站绑域名 + HTTPS，加两条反向代理：
+   - `/` → `http://127.0.0.1:8088`（主题）
+   - `/beszel/` → `http://127.0.0.1:8090/`（Beszel Hub，开启 WebSocket）
+   若 1Panel 反代不支持按路径分流，用两个域名：主题域名反代 8088，
+   Beszel 域名反代 8090，`beszelUrl` 填 Beszel 域名。
+4. 腾讯云安全组不要放行 8088/8090 公网入站。
+5. 用域名打开主题，第一时间设置管理员账号，再登录 Beszel；
+   家里/单位 Agent 的 `HUB_URL` 填 `https://你的域名/beszel`。
